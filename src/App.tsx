@@ -53,6 +53,7 @@ type User = {
 
 type Profile = {
   appName: string
+  onboarded: boolean
   city: string
   totalCash: number
   planMonths: number
@@ -107,6 +108,31 @@ type Plan = {
   goals: Goal[]
 }
 
+type OnboardingAnswers = {
+  city: string
+  totalCash: string
+  planMonths: string
+  monthlyIncome: string
+  rent: string
+  contractEnd: string
+  transportCoveredUntil: string
+  phone: string
+  foodBase: string
+  waterWeekly: string
+  eggsBiweekly: string
+  chickenMonthly: string
+  cannedMonthly: string
+  breadMonthly: string
+  riceOneTime: string
+  mensaMonthly: string
+  coffeeMonthly: string
+  funMonthly: string
+  emergencyTarget: string
+  goalTitle: string
+  goalTarget: string
+  dailyMoodLimit: string
+}
+
 const today = new Date().toISOString().slice(0, 10)
 
 const euro = new Intl.NumberFormat('it-IT', {
@@ -128,42 +154,21 @@ const categories: Record<Category, { label: string; color: string }> = {
 const starterPlan: Plan = {
   profile: {
     appName: 'Budgetino',
-    city: 'Torino',
-    totalCash: 4000,
-    planMonths: 4,
+    onboarded: false,
+    city: '',
+    totalCash: 0,
+    planMonths: 1,
     monthlyIncome: 0,
-    rent: 400,
-    contractEnd: '2026-09-30',
-    transportCoveredUntil: '2027-02-01',
-    emergencyTarget: 600,
-    dailyMoodLimit: 15,
+    rent: 0,
+    contractEnd: '',
+    transportCoveredUntil: '',
+    emergencyTarget: 0,
+    dailyMoodLimit: 0,
   },
-  wallets: [
-    { id: crypto.randomUUID(), name: 'حساب اصلی', balance: 4000, color: '#1f8a70' },
-    { id: crypto.randomUUID(), name: 'نقدی', balance: 0, color: '#f2a541' },
-  ],
-  recurring: [
-    { id: crypto.randomUUID(), title: 'اجاره خانه', amount: 400, category: 'housing', frequency: 'monthly', priority: 1, note: 'تا آخر سپتامبر' },
-    { id: crypto.randomUUID(), title: 'اینترنت و سیم کارت', amount: 9, category: 'transport', frequency: 'monthly', priority: 1, note: 'ماهیانه' },
-    { id: crypto.randomUUID(), title: 'آب معدنی', amount: 1.3, category: 'food', frequency: 'weekly', priority: 2, note: 'هفته ای یک باکس' },
-    { id: crypto.randomUUID(), title: 'تخم مرغ', amount: 4, category: 'food', frequency: 'biweekly', priority: 2, note: 'هر دو هفته' },
-    { id: crypto.randomUUID(), title: 'مرغ و گوشت', amount: 10, category: 'food', frequency: 'monthly', priority: 2, note: 'قابل فریز' },
-    { id: crypto.randomUUID(), title: 'کنسروجات', amount: 10, category: 'food', frequency: 'monthly', priority: 2, note: 'خرید عمده اول ماه' },
-    { id: crypto.randomUUID(), title: 'نون', amount: 10, category: 'food', frequency: 'monthly', priority: 2, note: 'ماهانه' },
-    { id: crypto.randomUUID(), title: 'روغن', amount: 2, category: 'food', frequency: 'monthly', priority: 2, note: 'ماهانه' },
-    { id: crypto.randomUUID(), title: 'کره', amount: 5, category: 'food', frequency: 'monthly', priority: 2, note: 'ماهانه' },
-    { id: crypto.randomUUID(), title: 'پنیر', amount: 4, category: 'food', frequency: 'monthly', priority: 2, note: 'ماهانه' },
-    { id: crypto.randomUUID(), title: 'قهوه', amount: 6, category: 'food', frequency: 'monthly', priority: 2, note: 'اول ماه' },
-    { id: crypto.randomUUID(), title: 'آبجو', amount: 5, category: 'fun', frequency: 'monthly', priority: 3, note: 'بودجه دلخوشی' },
-    { id: crypto.randomUUID(), title: 'برنج', amount: 7, category: 'food', frequency: 'oneTime', priority: 2, note: 'یک بسته 5 کیلویی' },
-    { id: crypto.randomUUID(), title: 'میوه', amount: 10, category: 'food', frequency: 'monthly', priority: 2, note: 'تازه بخر' },
-    { id: crypto.randomUUID(), title: 'منسا دانشگاه', amount: 30, category: 'study', frequency: 'monthly', priority: 2, note: '10 وعده 3 یورویی' },
-  ],
+  wallets: [],
+  recurring: [],
   expenses: [],
-  goals: [
-    { id: crypto.randomUUID(), title: 'صندوق اضطراری', target: 600, saved: 0, deadline: '2026-09-30' },
-    { id: crypto.randomUUID(), title: 'ریمینی / سفر', target: 250, saved: 0, deadline: '2026-08-31' },
-  ],
+  goals: [],
 }
 
 const monthlyAmount = (item: Recurring) => {
@@ -192,6 +197,86 @@ const readApiJson = async <T,>(response: Response): Promise<T> => {
     throw new Error(payload.error || 'درخواست ناموفق بود')
   }
   return payload as T
+}
+
+const numberFrom = (value: string, fallback = 0) => {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : fallback
+}
+
+const recurringFrom = (
+  title: string,
+  amount: number,
+  category: Category,
+  frequency: Frequency,
+  priority: 1 | 2 | 3,
+  note: string,
+): Recurring | null => {
+  if (amount <= 0) return null
+  return { id: crypto.randomUUID(), title, amount, category, frequency, priority, note }
+}
+
+const buildPlanFromAnswers = (answers: OnboardingAnswers): Plan => {
+  const totalCash = numberFrom(answers.totalCash)
+  const emergencyTarget = numberFrom(answers.emergencyTarget)
+  const goalTarget = numberFrom(answers.goalTarget)
+  const recurring = [
+    recurringFrom('اجاره خانه', numberFrom(answers.rent), 'housing', 'monthly', 1, 'هزینه ثابت خانه'),
+    recurringFrom('اینترنت و سیم کارت', numberFrom(answers.phone), 'transport', 'monthly', 1, 'ارتباطات ماهانه'),
+    recurringFrom('بودجه پایه خوراک', numberFrom(answers.foodBase), 'food', 'monthly', 2, 'سوپرمارکت و غذای اصلی'),
+    recurringFrom('آب معدنی', numberFrom(answers.waterWeekly), 'food', 'weekly', 2, 'هفتگی'),
+    recurringFrom('تخم مرغ', numberFrom(answers.eggsBiweekly), 'food', 'biweekly', 2, 'هر دو هفته'),
+    recurringFrom('مرغ و گوشت', numberFrom(answers.chickenMonthly), 'food', 'monthly', 2, 'ماهانه'),
+    recurringFrom('کنسروجات', numberFrom(answers.cannedMonthly), 'food', 'monthly', 2, 'خرید عمده'),
+    recurringFrom('نون', numberFrom(answers.breadMonthly), 'food', 'monthly', 2, 'ماهانه'),
+    recurringFrom('برنج', numberFrom(answers.riceOneTime), 'food', 'oneTime', 2, 'خرید یکباره'),
+    recurringFrom('منسا دانشگاه', numberFrom(answers.mensaMonthly), 'study', 'monthly', 2, 'غذاخوری دانشگاه'),
+    recurringFrom('قهوه', numberFrom(answers.coffeeMonthly), 'food', 'monthly', 3, 'دلخوشی روزمره'),
+    recurringFrom('تفریح و خرج آزاد', numberFrom(answers.funMonthly), 'fun', 'monthly', 3, 'بودجه قابل کنترل'),
+  ].filter((item): item is Recurring => Boolean(item))
+
+  const goals: Goal[] = []
+  if (emergencyTarget > 0) {
+    goals.push({
+      id: crypto.randomUUID(),
+      title: 'صندوق اضطراری',
+      target: emergencyTarget,
+      saved: 0,
+      deadline: answers.contractEnd || today,
+    })
+  }
+  if (goalTarget > 0) {
+    goals.push({
+      id: crypto.randomUUID(),
+      title: answers.goalTitle || 'هدف شخصی',
+      target: goalTarget,
+      saved: 0,
+      deadline: answers.contractEnd || today,
+    })
+  }
+
+  return {
+    profile: {
+      appName: 'Budgetino',
+      onboarded: true,
+      city: answers.city,
+      totalCash,
+      planMonths: Math.max(numberFrom(answers.planMonths, 1), 1),
+      monthlyIncome: numberFrom(answers.monthlyIncome),
+      rent: numberFrom(answers.rent),
+      contractEnd: answers.contractEnd,
+      transportCoveredUntil: answers.transportCoveredUntil,
+      emergencyTarget,
+      dailyMoodLimit: numberFrom(answers.dailyMoodLimit),
+    },
+    wallets: [
+      { id: crypto.randomUUID(), name: 'حساب اصلی', balance: totalCash, color: '#1f8a70' },
+      { id: crypto.randomUUID(), name: 'نقدی', balance: 0, color: '#f2a541' },
+    ],
+    recurring,
+    expenses: [],
+    goals,
+  }
 }
 
 function App() {
@@ -225,6 +310,23 @@ function App() {
     walletId: plan.wallets[0]?.id || '',
   })
   const [goalDraft, setGoalDraft] = useState({ title: '', target: '', deadline: '2026-09-30' })
+  const saveSpecificPlan = async (next: Plan) => {
+    persistPlan(next)
+    if (!token) return
+
+    setSyncState('saving')
+    try {
+      const response = await fetch('/api/plan', {
+        method: 'PUT',
+        headers: authHeaders(token),
+        body: JSON.stringify(next),
+      })
+      await readApiJson<{ plan: Plan }>(response)
+      setSyncState('saved')
+    } catch {
+      setSyncState('error')
+    }
+  }
 
   useEffect(() => {
     if (!token) return
@@ -232,7 +334,11 @@ function App() {
     fetch('/api/plan', { headers: authHeaders(token) })
       .then((response) => (response.ok ? readApiJson<{ plan?: Plan }>(response) : null))
       .then((payload: { plan?: Plan } | null) => {
-        if (!payload?.plan) return
+        if (!payload?.plan) {
+          setPlan(starterPlan)
+          localStorage.setItem('budgetino-plan', JSON.stringify(starterPlan))
+          return
+        }
         setPlan(payload.plan)
         localStorage.setItem('budgetino-plan', JSON.stringify(payload.plan))
       })
@@ -270,9 +376,9 @@ function App() {
       totalAvailable,
       afterPlan,
       live,
-      dailySafe,
+      dailySafe: Number.isFinite(dailySafe) ? dailySafe : 0,
       monthlyBurn,
-      runway,
+      runway: Number.isFinite(runway) ? runway : 0,
       emergencyProgress,
       healthScore: Math.max(
         0,
@@ -354,8 +460,10 @@ function App() {
       const payload = await readApiJson<{ user: User; token: string }>(response)
       setToken(payload.token)
       setUser(payload.user)
+      setPlan(starterPlan)
       localStorage.setItem('budgetino-token', payload.token)
       localStorage.setItem('budgetino-user', JSON.stringify(payload.user))
+      localStorage.setItem('budgetino-plan', JSON.stringify(starterPlan))
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'مشکل در ورود')
     }
@@ -461,6 +569,18 @@ function App() {
           </div>
         </motion.section>
       </main>
+    )
+  }
+
+  if (!plan.profile.onboarded) {
+    return (
+      <OnboardingFlow
+        userName={user.name}
+        onComplete={(answers) => {
+          void saveSpecificPlan(buildPlanFromAnswers(answers))
+        }}
+        onLogout={logout}
+      />
     )
   }
 
@@ -680,6 +800,210 @@ function Metric({ icon, label, value, accent }: { icon: ReactNode; label: string
       <small>{label}</small>
       <strong>{value}</strong>
     </motion.div>
+  )
+}
+
+function OnboardingFlow({
+  userName,
+  onComplete,
+  onLogout,
+}: {
+  userName: string
+  onComplete: (answers: OnboardingAnswers) => void
+  onLogout: () => void
+}) {
+  const [step, setStep] = useState(0)
+  const [answers, setAnswers] = useState<OnboardingAnswers>({
+    city: 'Torino',
+    totalCash: '',
+    planMonths: '4',
+    monthlyIncome: '0',
+    rent: '',
+    contractEnd: '',
+    transportCoveredUntil: '',
+    phone: '',
+    foodBase: '',
+    waterWeekly: '',
+    eggsBiweekly: '',
+    chickenMonthly: '',
+    cannedMonthly: '',
+    breadMonthly: '',
+    riceOneTime: '',
+    mensaMonthly: '',
+    coffeeMonthly: '',
+    funMonthly: '',
+    emergencyTarget: '',
+    goalTitle: '',
+    goalTarget: '',
+    dailyMoodLimit: '',
+  })
+  const previewPlan = useMemo(() => buildPlanFromAnswers(answers), [answers])
+  const previewMonths = Math.max(previewPlan.profile.planMonths, 1)
+  const previewPlanned = previewPlan.recurring.reduce(
+    (sum, item) => sum + periodAmount(item, previewMonths),
+    0,
+  )
+  const previewLeft = previewPlan.profile.totalCash - previewPlanned
+  const steps = [
+    'پول و بازه',
+    'هزینه های قطعی',
+    'خوراک و خرید',
+    'هدف ها',
+    'جمع بندی',
+  ]
+  const setAnswer = (key: keyof OnboardingAnswers, value: string) =>
+    setAnswers((current) => ({ ...current, [key]: value }))
+
+  return (
+    <main className="onboarding-screen" dir="rtl">
+      <section className="onboarding-shell">
+        <header className="onboarding-head">
+          <div>
+            <span className="eyebrow">سلام {userName}</span>
+            <h1>قبل از داشبورد، اول واقعیت پولت رو می فهمیم</h1>
+            <p>
+              Budgetino باید ازت سوال بپرسه، بعد خودش پلن بسازه. اینجا عدد خام
+              وارد می کنی؛ داشبورد بعدش ساخته می شه.
+            </p>
+          </div>
+          <button type="button" className="ghost" onClick={onLogout}>
+            <LogOut size={18} />
+            خروج
+          </button>
+        </header>
+
+        <div className="wizard-progress">
+          {steps.map((label, index) => (
+            <button
+              key={label}
+              type="button"
+              className={step === index ? 'active' : ''}
+              onClick={() => setStep(index)}
+            >
+              {index + 1}. {label}
+            </button>
+          ))}
+        </div>
+
+        <section className="wizard-grid">
+          <div className="wizard-card">
+            {step === 0 && (
+              <QuestionGroup title="پول اصلی از کجاست و تا کی باید دوام بیاره؟">
+                <Field label="شهر زندگی" value={answers.city} onChange={(value) => setAnswer('city', value)} />
+                <WizardNumber label="کل پول فعلی / بورسیه" value={answers.totalCash} onChange={(value) => setAnswer('totalCash', value)} placeholder="مثلا 4000" />
+                <WizardNumber label="این پول باید چند ماه را پوشش بدهد؟" value={answers.planMonths} onChange={(value) => setAnswer('planMonths', value)} placeholder="مثلا 4" />
+                <WizardNumber label="درآمد ماهانه احتمالی داری؟" value={answers.monthlyIncome} onChange={(value) => setAnswer('monthlyIncome', value)} placeholder="اگر نداری 0" />
+              </QuestionGroup>
+            )}
+
+            {step === 1 && (
+              <QuestionGroup title="هزینه هایی که نمی شه باهاشون شوخی کرد">
+                <WizardNumber label="اجاره ماهانه" value={answers.rent} onChange={(value) => setAnswer('rent', value)} placeholder="مثلا 400" />
+                <Field label="تاریخ پایان قرارداد" value={answers.contractEnd} onChange={(value) => setAnswer('contractEnd', value)} />
+                <Field label="حمل و نقل تا چه تاریخی پوشش داده شده؟" value={answers.transportCoveredUntil} onChange={(value) => setAnswer('transportCoveredUntil', value)} />
+                <WizardNumber label="اینترنت / سیم کارت ماهانه" value={answers.phone} onChange={(value) => setAnswer('phone', value)} placeholder="مثلا 9" />
+              </QuestionGroup>
+            )}
+
+            {step === 2 && (
+              <QuestionGroup title="خورد و خوراک را خرد و دقیق بگو">
+                <WizardNumber label="بودجه پایه سوپرمارکت ماهانه" value={answers.foodBase} onChange={(value) => setAnswer('foodBase', value)} placeholder="اگر ریز وارد می کنی 0 بزن" />
+                <WizardNumber label="آب معدنی هفتگی" value={answers.waterWeekly} onChange={(value) => setAnswer('waterWeekly', value)} placeholder="مثلا 1.3" />
+                <WizardNumber label="تخم مرغ هر دو هفته" value={answers.eggsBiweekly} onChange={(value) => setAnswer('eggsBiweekly', value)} placeholder="مثلا 4" />
+                <WizardNumber label="مرغ و گوشت ماهانه" value={answers.chickenMonthly} onChange={(value) => setAnswer('chickenMonthly', value)} />
+                <WizardNumber label="کنسروجات ماهانه" value={answers.cannedMonthly} onChange={(value) => setAnswer('cannedMonthly', value)} />
+                <WizardNumber label="نون ماهانه" value={answers.breadMonthly} onChange={(value) => setAnswer('breadMonthly', value)} />
+                <WizardNumber label="برنج / خرید یکباره" value={answers.riceOneTime} onChange={(value) => setAnswer('riceOneTime', value)} />
+                <WizardNumber label="منسا دانشگاه ماهانه" value={answers.mensaMonthly} onChange={(value) => setAnswer('mensaMonthly', value)} />
+                <WizardNumber label="قهوه ماهانه" value={answers.coffeeMonthly} onChange={(value) => setAnswer('coffeeMonthly', value)} />
+                <WizardNumber label="تفریح و خرج آزاد ماهانه" value={answers.funMonthly} onChange={(value) => setAnswer('funMonthly', value)} />
+              </QuestionGroup>
+            )}
+
+            {step === 3 && (
+              <QuestionGroup title="هدف ها و خط قرمزها">
+                <WizardNumber label="صندوق اضطراری چقدر باشد؟" value={answers.emergencyTarget} onChange={(value) => setAnswer('emergencyTarget', value)} placeholder="مثلا 600" />
+                <WizardNumber label="حداکثر خرج آزاد روزانه که باهاش راحتی" value={answers.dailyMoodLimit} onChange={(value) => setAnswer('dailyMoodLimit', value)} placeholder="مثلا 15" />
+                <Field label="هدف شخصی اول" value={answers.goalTitle} onChange={(value) => setAnswer('goalTitle', value)} />
+                <WizardNumber label="مبلغ هدف شخصی" value={answers.goalTarget} onChange={(value) => setAnswer('goalTarget', value)} />
+              </QuestionGroup>
+            )}
+
+            {step === 4 && (
+              <QuestionGroup title="این پلن اولیه از جواب های تو ساخته شد">
+                <div className="review-list">
+                  <span>کل پول <b>{euro.format(previewPlan.profile.totalCash)}</b></span>
+                  <span>هزینه برنامه ریزی شده <b>{euro.format(previewPlanned)}</b></span>
+                  <span>باقی مانده بعد پلن <b>{euro.format(previewLeft)}</b></span>
+                  <span>خرج امن روزانه <b>{euro.format(previewLeft / Math.max(previewMonths * 30, 1))}</b></span>
+                </div>
+                <button type="button" onClick={() => onComplete(answers)}>
+                  <Sparkles size={18} />
+                  ساخت داشبورد از جواب ها
+                </button>
+              </QuestionGroup>
+            )}
+
+            <div className="wizard-actions">
+              <button type="button" className="ghost" disabled={step === 0} onClick={() => setStep((value) => Math.max(value - 1, 0))}>
+                قبلی
+              </button>
+              {step < steps.length - 1 && (
+                <button type="button" onClick={() => setStep((value) => Math.min(value + 1, steps.length - 1))}>
+                  بعدی
+                </button>
+              )}
+            </div>
+          </div>
+
+          <aside className="wizard-preview">
+            <span>پیش نمایش زنده</span>
+            <strong>{euro.format(previewLeft)}</strong>
+            <small>باقی مانده بعد از هزینه هایی که تا الان گفتی</small>
+            <div className="preview-bars">
+              <div>
+                <i style={{ width: `${Math.min((previewPlanned / Math.max(previewPlan.profile.totalCash, 1)) * 100, 100)}%` }} />
+              </div>
+              <p>{previewPlan.recurring.length} هزینه شناسایی شده</p>
+            </div>
+          </aside>
+        </section>
+      </section>
+    </main>
+  )
+}
+
+function QuestionGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="question-group">
+      <h2>{title}</h2>
+      <div className="question-grid">{children}</div>
+    </div>
+  )
+}
+
+function WizardNumber({
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  placeholder?: string
+}) {
+  return (
+    <label>
+      {label}
+      <input
+        type="number"
+        inputMode="decimal"
+        value={value}
+        placeholder={placeholder}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </label>
   )
 }
 
