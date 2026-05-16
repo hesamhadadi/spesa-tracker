@@ -181,6 +181,19 @@ const authHeaders = (token: string) => ({
   Authorization: `Bearer ${token}`,
 })
 
+const readApiJson = async <T,>(response: Response): Promise<T> => {
+  const contentType = response.headers.get('content-type') || ''
+  if (!contentType.includes('application/json')) {
+    throw new Error('API روی سرور درست deploy نشده یا env دیتابیس تنظیم نیست.')
+  }
+
+  const payload = await response.json()
+  if (!response.ok) {
+    throw new Error(payload.error || 'درخواست ناموفق بود')
+  }
+  return payload as T
+}
+
 function App() {
   const [token, setToken] = useState(() => localStorage.getItem('budgetino-token') || '')
   const [user, setUser] = useState<User | null>(() => {
@@ -217,7 +230,7 @@ function App() {
     if (!token) return
 
     fetch('/api/plan', { headers: authHeaders(token) })
-      .then((response) => (response.ok ? response.json() : null))
+      .then((response) => (response.ok ? readApiJson<{ plan?: Plan }>(response) : null))
       .then((payload: { plan?: Plan } | null) => {
         if (!payload?.plan) return
         setPlan(payload.plan)
@@ -338,8 +351,7 @@ function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
-      const payload = await response.json()
-      if (!response.ok) throw new Error(payload.error || 'Auth failed')
+      const payload = await readApiJson<{ user: User; token: string }>(response)
       setToken(payload.token)
       setUser(payload.user)
       localStorage.setItem('budgetino-token', payload.token)
@@ -358,7 +370,7 @@ function App() {
         headers: authHeaders(token),
         body: JSON.stringify(plan),
       })
-      if (!response.ok) throw new Error('Save failed')
+      await readApiJson<{ plan: Plan }>(response)
       setSyncState('saved')
     } catch {
       setSyncState('error')
