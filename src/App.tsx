@@ -2,23 +2,28 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import {
+  BadgeEuro,
   Banknote,
-  CalendarDays,
-  Check,
-  CircleDollarSign,
-  Download,
+  CalendarClock,
+  ChartNoAxesCombined,
+  CheckCircle2,
+  ChevronRight,
+  CircleGauge,
+  CreditCard,
   Flame,
   Landmark,
-  LineChart,
-  Minus,
+  LockKeyhole,
+  LogOut,
   PiggyBank,
   Plus,
   ReceiptText,
   Save,
-  ShoppingBasket,
+  ShieldCheck,
   Sparkles,
   Target,
   Trash2,
+  TrendingDown,
+  UserPlus,
   WalletCards,
 } from 'lucide-react'
 import {
@@ -36,858 +41,694 @@ import {
   YAxis,
 } from 'recharts'
 
-type BudgetItem = {
+type Category = 'housing' | 'food' | 'transport' | 'study' | 'health' | 'fun' | 'saving'
+type Frequency = 'monthly' | 'weekly' | 'biweekly' | 'oneTime'
+type TransactionType = 'expense' | 'income'
+
+type User = {
   id: string
-  title: string
-  monthly: number
-  note: string
-  category: 'fixed' | 'grocery' | 'fresh' | 'campus' | 'life'
-  mode: 'monthly' | 'oneTime'
-  done: boolean
+  name: string
+  email: string
 }
 
-type Expense = {
+type Profile = {
+  appName: string
+  city: string
+  totalCash: number
+  planMonths: number
+  monthlyIncome: number
+  rent: number
+  contractEnd: string
+  transportCoveredUntil: string
+  emergencyTarget: number
+  dailyMoodLimit: number
+}
+
+type Wallet = {
+  id: string
+  name: string
+  balance: number
+  color: string
+}
+
+type Recurring = {
   id: string
   title: string
   amount: number
-  category: string
+  category: Category
+  frequency: Frequency
+  priority: 1 | 2 | 3
+  note: string
+}
+
+type Transaction = {
+  id: string
+  title: string
+  amount: number
+  category: Category
+  type: TransactionType
   date: string
+  walletId: string
 }
 
-type AppData = {
-  totalBudget: number
-  months: number
-  goal: string
-  items: BudgetItem[]
-  expenses: Expense[]
+type Goal = {
+  id: string
+  title: string
+  target: number
+  saved: number
+  deadline: string
 }
 
-const currency = new Intl.NumberFormat('it-IT', {
+type Plan = {
+  profile: Profile
+  wallets: Wallet[]
+  recurring: Recurring[]
+  expenses: Transaction[]
+  goals: Goal[]
+}
+
+const today = new Date().toISOString().slice(0, 10)
+
+const euro = new Intl.NumberFormat('it-IT', {
   style: 'currency',
   currency: 'EUR',
   maximumFractionDigits: 2,
 })
 
-const today = new Date().toISOString().slice(0, 10)
+const categories: Record<Category, { label: string; color: string }> = {
+  housing: { label: 'خانه', color: '#1f8a70' },
+  food: { label: 'خوراک', color: '#f2a541' },
+  transport: { label: 'رفت و آمد', color: '#4d96ff' },
+  study: { label: 'دانشگاه', color: '#7657ff' },
+  health: { label: 'سلامت', color: '#00a6a6' },
+  fun: { label: 'دلخوشی', color: '#ef476f' },
+  saving: { label: 'پس انداز', color: '#13201d' },
+}
 
-const initialItems: BudgetItem[] = [
-  {
-    id: crypto.randomUUID(),
-    title: 'اجاره خانه',
-    monthly: 400,
-    note: 'قرارداد تا آخر سپتامبر',
-    category: 'fixed',
-    mode: 'monthly',
-    done: false,
+const starterPlan: Plan = {
+  profile: {
+    appName: 'Budgetino',
+    city: 'Torino',
+    totalCash: 4000,
+    planMonths: 4,
+    monthlyIncome: 0,
+    rent: 400,
+    contractEnd: '2026-09-30',
+    transportCoveredUntil: '2027-02-01',
+    emergencyTarget: 600,
+    dailyMoodLimit: 15,
   },
-  {
-    id: crypto.randomUUID(),
-    title: 'حمل و نقل شهری GTT',
-    monthly: 0,
-    note: 'تا اول فوریه اعتبار دارد',
-    category: 'fixed',
-    mode: 'monthly',
-    done: true,
-  },
-  {
-    id: crypto.randomUUID(),
-    title: 'اینترنت و سیم کارت',
-    monthly: 9,
-    note: 'شارژ ماهانه',
-    category: 'fixed',
-    mode: 'monthly',
-    done: false,
-  },
-  {
-    id: crypto.randomUUID(),
-    title: 'آب معدنی',
-    monthly: 5.2,
-    note: 'هفته ای 1.3 یورو',
-    category: 'fresh',
-    mode: 'monthly',
-    done: false,
-  },
-  {
-    id: crypto.randomUUID(),
-    title: 'تخم مرغ',
-    monthly: 8,
-    note: 'هر دو هفته 4 یورو',
-    category: 'fresh',
-    mode: 'monthly',
-    done: false,
-  },
-  {
-    id: crypto.randomUUID(),
-    title: 'مرغ و گوشت',
-    monthly: 10,
-    note: 'قابل فریز کردن',
-    category: 'grocery',
-    mode: 'monthly',
-    done: false,
-  },
-  {
-    id: crypto.randomUUID(),
-    title: 'کنسروجات',
-    monthly: 10,
-    note: 'خرید عمده اول ماه',
-    category: 'grocery',
-    mode: 'monthly',
-    done: false,
-  },
-  {
-    id: crypto.randomUUID(),
-    title: 'نون',
-    monthly: 10,
-    note: 'یا مواد پخت خانگی',
-    category: 'grocery',
-    mode: 'monthly',
-    done: false,
-  },
-  {
-    id: crypto.randomUUID(),
-    title: 'روغن',
-    monthly: 2,
-    note: 'یک عدد در ماه',
-    category: 'grocery',
-    mode: 'monthly',
-    done: false,
-  },
-  {
-    id: crypto.randomUUID(),
-    title: 'کره',
-    monthly: 5,
-    note: 'مصرف آشپزی',
-    category: 'fresh',
-    mode: 'monthly',
-    done: false,
-  },
-  {
-    id: crypto.randomUUID(),
-    title: 'پنیر',
-    monthly: 4,
-    note: 'صبحانه و اسنک',
-    category: 'fresh',
-    mode: 'monthly',
-    done: false,
-  },
-  {
-    id: crypto.randomUUID(),
-    title: 'پودر قهوه',
-    monthly: 6,
-    note: 'اول ماه بخر',
-    category: 'grocery',
-    mode: 'monthly',
-    done: false,
-  },
-  {
-    id: crypto.randomUUID(),
-    title: 'آبجو',
-    monthly: 5,
-    note: 'بودجه دلخوشی',
-    category: 'life',
-    mode: 'monthly',
-    done: false,
-  },
-  {
-    id: crypto.randomUUID(),
-    title: 'برنج',
-    monthly: 7,
-    note: 'یک بسته 5 کیلویی برای دو ماه آخر',
-    category: 'grocery',
-    mode: 'oneTime',
-    done: false,
-  },
-  {
-    id: crypto.randomUUID(),
-    title: 'میوه',
-    monthly: 10,
-    note: 'خرید تازه هفتگی',
-    category: 'fresh',
-    mode: 'monthly',
-    done: false,
-  },
-  {
-    id: crypto.randomUUID(),
-    title: 'منسا دانشگاه',
-    monthly: 30,
-    note: '10 وعده 3 یورویی',
-    category: 'campus',
-    mode: 'monthly',
-    done: false,
-  },
-]
-
-const initialData: AppData = {
-  totalBudget: 4000,
-  months: 4,
-  goal: 'مدیریت بورس تا آخر سپتامبر بدون استرس',
-  items: initialItems,
-  expenses: [
-    {
-      id: crypto.randomUUID(),
-      title: 'نمونه خرج کافه',
-      amount: 2.5,
-      category: 'life',
-      date: today,
-    },
+  wallets: [
+    { id: crypto.randomUUID(), name: 'حساب اصلی', balance: 4000, color: '#1f8a70' },
+    { id: crypto.randomUUID(), name: 'نقدی', balance: 0, color: '#f2a541' },
+  ],
+  recurring: [
+    { id: crypto.randomUUID(), title: 'اجاره خانه', amount: 400, category: 'housing', frequency: 'monthly', priority: 1, note: 'تا آخر سپتامبر' },
+    { id: crypto.randomUUID(), title: 'اینترنت و سیم کارت', amount: 9, category: 'transport', frequency: 'monthly', priority: 1, note: 'ماهیانه' },
+    { id: crypto.randomUUID(), title: 'آب معدنی', amount: 1.3, category: 'food', frequency: 'weekly', priority: 2, note: 'هفته ای یک باکس' },
+    { id: crypto.randomUUID(), title: 'تخم مرغ', amount: 4, category: 'food', frequency: 'biweekly', priority: 2, note: 'هر دو هفته' },
+    { id: crypto.randomUUID(), title: 'مرغ و گوشت', amount: 10, category: 'food', frequency: 'monthly', priority: 2, note: 'قابل فریز' },
+    { id: crypto.randomUUID(), title: 'کنسروجات', amount: 10, category: 'food', frequency: 'monthly', priority: 2, note: 'خرید عمده اول ماه' },
+    { id: crypto.randomUUID(), title: 'نون', amount: 10, category: 'food', frequency: 'monthly', priority: 2, note: 'ماهانه' },
+    { id: crypto.randomUUID(), title: 'روغن', amount: 2, category: 'food', frequency: 'monthly', priority: 2, note: 'ماهانه' },
+    { id: crypto.randomUUID(), title: 'کره', amount: 5, category: 'food', frequency: 'monthly', priority: 2, note: 'ماهانه' },
+    { id: crypto.randomUUID(), title: 'پنیر', amount: 4, category: 'food', frequency: 'monthly', priority: 2, note: 'ماهانه' },
+    { id: crypto.randomUUID(), title: 'قهوه', amount: 6, category: 'food', frequency: 'monthly', priority: 2, note: 'اول ماه' },
+    { id: crypto.randomUUID(), title: 'آبجو', amount: 5, category: 'fun', frequency: 'monthly', priority: 3, note: 'بودجه دلخوشی' },
+    { id: crypto.randomUUID(), title: 'برنج', amount: 7, category: 'food', frequency: 'oneTime', priority: 2, note: 'یک بسته 5 کیلویی' },
+    { id: crypto.randomUUID(), title: 'میوه', amount: 10, category: 'food', frequency: 'monthly', priority: 2, note: 'تازه بخر' },
+    { id: crypto.randomUUID(), title: 'منسا دانشگاه', amount: 30, category: 'study', frequency: 'monthly', priority: 2, note: '10 وعده 3 یورویی' },
+  ],
+  expenses: [],
+  goals: [
+    { id: crypto.randomUUID(), title: 'صندوق اضطراری', target: 600, saved: 0, deadline: '2026-09-30' },
+    { id: crypto.randomUUID(), title: 'ریمینی / سفر', target: 250, saved: 0, deadline: '2026-08-31' },
   ],
 }
 
-const categoryMeta = {
-  fixed: { label: 'ثابت', color: '#1f8a70' },
-  grocery: { label: 'خرید عمده', color: '#f2a541' },
-  fresh: { label: 'تازه', color: '#ef476f' },
-  campus: { label: 'دانشگاه', color: '#4d96ff' },
-  life: { label: 'دلخوشی', color: '#7c3aed' },
-} satisfies Record<BudgetItem['category'], { label: string; color: string }>
-
-const loadData = (): AppData => {
-  const saved = localStorage.getItem('budgetino-data')
-  if (!saved) return initialData
-
-  try {
-    return JSON.parse(saved) as AppData
-  } catch {
-    return initialData
-  }
+const monthlyAmount = (item: Recurring) => {
+  if (item.frequency === 'weekly') return item.amount * 4
+  if (item.frequency === 'biweekly') return item.amount * 2
+  if (item.frequency === 'oneTime') return 0
+  return item.amount
 }
 
-const costForPeriod = (item: BudgetItem, months: number) =>
-  item.mode === 'oneTime' ? item.monthly : item.monthly * months
+const periodAmount = (item: Recurring, months: number) =>
+  item.frequency === 'oneTime' ? item.amount : monthlyAmount(item) * months
+
+const authHeaders = (token: string) => ({
+  'Content-Type': 'application/json',
+  Authorization: `Bearer ${token}`,
+})
 
 function App() {
-  const [data, setData] = useState<AppData>(loadData)
-  const [newExpense, setNewExpense] = useState({
+  const [token, setToken] = useState(() => localStorage.getItem('budgetino-token') || '')
+  const [user, setUser] = useState<User | null>(() => {
+    const saved = localStorage.getItem('budgetino-user')
+    return saved ? (JSON.parse(saved) as User) : null
+  })
+  const [plan, setPlan] = useState<Plan>(() => {
+    const saved = localStorage.getItem('budgetino-plan')
+    return saved ? (JSON.parse(saved) as Plan) : starterPlan
+  })
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('register')
+  const [authForm, setAuthForm] = useState({ name: '', email: '', password: '' })
+  const [authError, setAuthError] = useState('')
+  const [syncState, setSyncState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [activePanel, setActivePanel] = useState<'overview' | 'profile' | 'budget' | 'transactions' | 'goals'>('overview')
+  const [recurringDraft, setRecurringDraft] = useState({
     title: '',
     amount: '',
-    category: 'life',
-  })
-  const [newItem, setNewItem] = useState({
-    title: '',
-    monthly: '',
+    category: 'food' as Category,
+    frequency: 'monthly' as Frequency,
+    priority: 2 as 1 | 2 | 3,
     note: '',
-    category: 'grocery' as BudgetItem['category'],
-    mode: 'monthly' as BudgetItem['mode'],
   })
-  const [syncState, setSyncState] = useState<'idle' | 'saving' | 'saved' | 'error'>(
-    'idle',
-  )
+  const [transactionDraft, setTransactionDraft] = useState({
+    title: '',
+    amount: '',
+    category: 'food' as Category,
+    type: 'expense' as TransactionType,
+    walletId: plan.wallets[0]?.id || '',
+  })
+  const [goalDraft, setGoalDraft] = useState({ title: '', target: '', deadline: '2026-09-30' })
 
   useEffect(() => {
-    let cancelled = false
+    if (!token) return
 
-    fetch('/api/plans/default')
+    fetch('/api/plan', { headers: authHeaders(token) })
       .then((response) => (response.ok ? response.json() : null))
-      .then((payload: { plan?: AppData } | null) => {
-        if (cancelled || !payload?.plan?.items?.length) return
-        setData(payload.plan)
-        localStorage.setItem('budgetino-data', JSON.stringify(payload.plan))
+      .then((payload: { plan?: Plan } | null) => {
+        if (!payload?.plan) return
+        setPlan(payload.plan)
+        localStorage.setItem('budgetino-plan', JSON.stringify(payload.plan))
       })
-      .catch(() => {
-        setSyncState('error')
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [])
+      .catch(() => setSyncState('error'))
+  }, [token])
 
   const totals = useMemo(() => {
-    const planned = data.items.reduce(
-      (sum, item) => sum + costForPeriod(item, data.months),
-      0,
+    const months = Math.max(plan.profile.planMonths, 1)
+    const planned = plan.recurring.reduce((sum, item) => sum + periodAmount(item, months), 0)
+    const actualExpenses = plan.expenses
+      .filter((item) => item.type === 'expense')
+      .reduce((sum, item) => sum + item.amount, 0)
+    const actualIncome = plan.expenses
+      .filter((item) => item.type === 'income')
+      .reduce((sum, item) => sum + item.amount, 0)
+    const goalRemaining = plan.goals.reduce((sum, goal) => sum + Math.max(goal.target - goal.saved, 0), 0)
+    const totalAvailable = plan.profile.totalCash + actualIncome
+    const afterPlan = totalAvailable - planned
+    const live = totalAvailable - planned - actualExpenses
+    const dailySafe = live / (months * 30)
+    const monthlyBurn = planned / months
+    const runway = monthlyBurn > 0 ? totalAvailable / monthlyBurn : 0
+    const emergencyProgress = Math.min(
+      (plan.goals.find((goal) => goal.title.includes('اضطراری'))?.saved || 0) /
+        Math.max(plan.profile.emergencyTarget, 1),
+      1,
     )
-    const spent = data.expenses.reduce((sum, expense) => sum + expense.amount, 0)
-    const remainingAfterPlan = data.totalBudget - planned
-    const liveRemaining = data.totalBudget - planned - spent
-    const monthlyPlan = planned / data.months
-    const dailySafe = liveRemaining / Math.max(data.months * 30, 1)
-    const bulkMonth = data.items
-      .filter((item) => item.category === 'grocery')
-      .reduce((sum, item) => sum + item.monthly, 0)
-    const freshMonth = data.items
-      .filter((item) => item.category === 'fresh')
-      .reduce((sum, item) => sum + item.monthly, 0)
 
     return {
+      months,
       planned,
-      spent,
-      remainingAfterPlan,
-      liveRemaining,
-      monthlyPlan,
+      actualExpenses,
+      actualIncome,
+      goalRemaining,
+      totalAvailable,
+      afterPlan,
+      live,
       dailySafe,
-      bulkMonth,
-      freshMonth,
-      progress: Math.min((planned + spent) / data.totalBudget, 1) * 100,
+      monthlyBurn,
+      runway,
+      emergencyProgress,
+      healthScore: Math.max(
+        0,
+        Math.min(100, Math.round((live / Math.max(totalAvailable, 1)) * 65 + emergencyProgress * 35)),
+      ),
     }
-  }, [data])
+  }, [plan])
 
-  const categoryRows = useMemo(
+  const categoryData = useMemo(
     () =>
-      Object.entries(categoryMeta).map(([key, meta]) => {
-        const value = data.items
+      Object.entries(categories).map(([key, meta]) => ({
+        name: meta.label,
+        color: meta.color,
+        planned: plan.recurring
           .filter((item) => item.category === key)
-          .reduce((sum, item) => sum + costForPeriod(item, data.months), 0)
-        return { name: meta.label, value, color: meta.color }
-      }),
-    [data.items, data.months],
+          .reduce((sum, item) => sum + periodAmount(item, totals.months), 0),
+        spent: plan.expenses
+          .filter((item) => item.category === key && item.type === 'expense')
+          .reduce((sum, item) => sum + item.amount, 0),
+      })),
+    [plan.expenses, plan.recurring, totals.months],
   )
 
-  const monthProjection = useMemo(
-    () =>
-      Array.from({ length: data.months }, (_, index) => {
-        const monthPlanned = data.items.reduce((sum, item) => {
-          if (item.mode === 'oneTime') {
-            return index === data.months - 1 ? sum + item.monthly : sum
-          }
-          return sum + item.monthly
-        }, 0)
-        const spentShare = data.expenses.length ? totals.spent / data.months : 0
-        return {
-          name: `ماه ${index + 1}`,
-          planned: Number(monthPlanned.toFixed(2)),
-          left: Number((data.totalBudget / data.months - monthPlanned - spentShare).toFixed(2)),
-        }
-      }),
-    [data.expenses.length, data.items, data.months, data.totalBudget, totals.spent],
-  )
+  const projection = useMemo(() => {
+    return Array.from({ length: totals.months }).reduce<{ month: string; cost: number; balance: number }[]>((rows, _, index) => {
+      const previousBalance =
+        rows[index - 1]?.balance ?? plan.profile.totalCash + totals.actualIncome
+      const monthCost = plan.recurring.reduce((sum, item) => {
+        if (item.frequency === 'oneTime') return index === totals.months - 1 ? sum + item.amount : sum
+        return sum + monthlyAmount(item)
+      }, 0)
+      rows.push({
+        month: `ماه ${index + 1}`,
+        cost: Number(monthCost.toFixed(2)),
+        balance: Number((previousBalance - monthCost).toFixed(2)),
+      })
+      return rows
+    }, [])
+  }, [plan.profile.totalCash, plan.recurring, totals.actualIncome, totals.months])
 
-  const setAndPersist = (next: AppData) => {
-    setData(next)
-    localStorage.setItem('budgetino-data', JSON.stringify(next))
+  const insights = useMemo(() => {
+    const notes = []
+    if (totals.dailySafe < plan.profile.dailyMoodLimit) {
+      notes.push(`خرج امن روزانه از سقف دلخواهت کمتر شده؛ فعلا خرج های fun را محدود کن.`)
+    } else {
+      notes.push(`خرج امن روزانه بالای سقف دلخواه توست؛ هنوز فضای مانور داری.`)
+    }
+    if (totals.afterPlan > 1500) {
+      notes.push(`بعد از هزینه های ضروری هنوز بالای ${euro.format(1500)} آزاد داری؛ بخشی را صندوق اضطراری کن.`)
+    }
+    if (totals.runway < totals.months) {
+      notes.push(`runway از بازه برنامه کمتر است؛ یا درآمد اضافه کن یا هزینه تکراری کم کن.`)
+    }
+    if (plan.recurring.some((item) => item.frequency === 'oneTime')) {
+      notes.push(`هزینه های یکباره را جدا نگه داشتم تا ماهانه را الکی باد نکند.`)
+    }
+    return notes
+  }, [plan.profile.dailyMoodLimit, plan.recurring, totals.afterPlan, totals.dailySafe, totals.months, totals.runway])
+
+  const persistPlan = (next: Plan) => {
+    setPlan(next)
+    localStorage.setItem('budgetino-plan', JSON.stringify(next))
   }
 
-  const addExpense = () => {
-    const amount = Number(newExpense.amount)
-    if (!newExpense.title.trim() || Number.isNaN(amount) || amount <= 0) return
+  const authenticate = async () => {
+    setAuthError('')
+    const endpoint = authMode === 'register' ? '/api/auth/register' : '/api/auth/login'
+    const body =
+      authMode === 'register'
+        ? authForm
+        : { email: authForm.email, password: authForm.password }
 
-    setAndPersist({
-      ...data,
-      expenses: [
-        {
-          id: crypto.randomUUID(),
-          title: newExpense.title.trim(),
-          amount,
-          category: newExpense.category,
-          date: today,
-        },
-        ...data.expenses,
-      ],
-    })
-    setNewExpense({ title: '', amount: '', category: 'life' })
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      const payload = await response.json()
+      if (!response.ok) throw new Error(payload.error || 'Auth failed')
+      setToken(payload.token)
+      setUser(payload.user)
+      localStorage.setItem('budgetino-token', payload.token)
+      localStorage.setItem('budgetino-user', JSON.stringify(payload.user))
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'مشکل در ورود')
+    }
   }
 
-  const addItem = () => {
-    const monthly = Number(newItem.monthly)
-    if (!newItem.title.trim() || Number.isNaN(monthly) || monthly < 0) return
-
-    setAndPersist({
-      ...data,
-      items: [
-        ...data.items,
-        {
-          id: crypto.randomUUID(),
-          title: newItem.title.trim(),
-          monthly,
-          note: newItem.note.trim(),
-          category: newItem.category,
-          mode: newItem.mode,
-          done: false,
-        },
-      ],
-    })
-    setNewItem({
-      title: '',
-      monthly: '',
-      note: '',
-      category: 'grocery',
-      mode: 'monthly',
-    })
-  }
-
-  const syncWithMongo = async () => {
+  const savePlan = async () => {
+    if (!token) return
     setSyncState('saving')
     try {
-      const response = await fetch('/api/plans/default', {
+      const response = await fetch('/api/plan', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
+        headers: authHeaders(token),
+        body: JSON.stringify(plan),
       })
-      if (!response.ok) throw new Error('Sync failed')
+      if (!response.ok) throw new Error('Save failed')
       setSyncState('saved')
     } catch {
       setSyncState('error')
     }
   }
 
-  const exportJson = () => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], {
-      type: 'application/json',
+  const logout = () => {
+    setToken('')
+    setUser(null)
+    localStorage.removeItem('budgetino-token')
+    localStorage.removeItem('budgetino-user')
+  }
+
+  const addRecurring = () => {
+    const amount = Number(recurringDraft.amount)
+    if (!recurringDraft.title.trim() || Number.isNaN(amount)) return
+    persistPlan({
+      ...plan,
+      recurring: [
+        ...plan.recurring,
+        { ...recurringDraft, id: crypto.randomUUID(), amount, title: recurringDraft.title.trim() },
+      ],
     })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'budgetino-plan.json'
-    link.click()
-    URL.revokeObjectURL(url)
+    setRecurringDraft({ title: '', amount: '', category: 'food', frequency: 'monthly', priority: 2, note: '' })
+  }
+
+  const addTransaction = () => {
+    const amount = Number(transactionDraft.amount)
+    if (!transactionDraft.title.trim() || Number.isNaN(amount)) return
+    persistPlan({
+      ...plan,
+      expenses: [
+        {
+          ...transactionDraft,
+          id: crypto.randomUUID(),
+          amount,
+          title: transactionDraft.title.trim(),
+          date: today,
+          walletId: transactionDraft.walletId || plan.wallets[0]?.id || '',
+        },
+        ...plan.expenses,
+      ],
+    })
+    setTransactionDraft({ title: '', amount: '', category: 'food', type: 'expense', walletId: plan.wallets[0]?.id || '' })
+  }
+
+  const addGoal = () => {
+    const target = Number(goalDraft.target)
+    if (!goalDraft.title.trim() || Number.isNaN(target)) return
+    persistPlan({
+      ...plan,
+      goals: [...plan.goals, { id: crypto.randomUUID(), title: goalDraft.title.trim(), target, saved: 0, deadline: goalDraft.deadline }],
+    })
+    setGoalDraft({ title: '', target: '', deadline: '2026-09-30' })
+  }
+
+  if (!user) {
+    return (
+      <main className="auth-screen" dir="rtl">
+        <motion.section className="auth-card" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}>
+          <div className="brand-lock">
+            <PiggyBank />
+            <span>Budgetino</span>
+          </div>
+          <h1>اپ مدیریت پول دانشجویی، نه فقط جدول خرج</h1>
+          <p>ثبت نام کن، اطلاعات بورسیه و خرج ها را بده، Budgetino خودش runway، خرج امن، برنامه خرید، هدف ها و چارت ها را حساب می کند.</p>
+          <div className="auth-tabs">
+            <button className={authMode === 'register' ? 'active' : ''} onClick={() => setAuthMode('register')} type="button">
+              <UserPlus size={18} />
+              ثبت نام
+            </button>
+            <button className={authMode === 'login' ? 'active' : ''} onClick={() => setAuthMode('login')} type="button">
+              <LockKeyhole size={18} />
+              ورود
+            </button>
+          </div>
+          <div className="form-grid">
+            {authMode === 'register' && (
+              <input placeholder="نام" value={authForm.name} onChange={(event) => setAuthForm({ ...authForm, name: event.target.value })} />
+            )}
+            <input placeholder="ایمیل" value={authForm.email} onChange={(event) => setAuthForm({ ...authForm, email: event.target.value })} />
+            <input type="password" placeholder="رمز عبور حداقل 6 کاراکتر" value={authForm.password} onChange={(event) => setAuthForm({ ...authForm, password: event.target.value })} />
+            {authError && <div className="error-box">{authError}</div>}
+            <button type="button" onClick={authenticate}>
+              <ShieldCheck size={18} />
+              {authMode === 'register' ? 'ساخت حساب' : 'ورود به داشبورد'}
+            </button>
+          </div>
+        </motion.section>
+      </main>
+    )
   }
 
   return (
     <main className="app-shell" dir="rtl">
-      <section className="hero-panel">
-        <motion.div
-          className="hero-copy"
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-        >
-          <div className="brand-mark">
-            <PiggyBank size={22} />
-            <span>Budgetino</span>
-          </div>
-          <h1>مدیریت بورس و نقدینگی، دقیق و بی رحم</h1>
-          <p>{data.goal}</p>
-          <div className="hero-actions">
-            <button type="button" onClick={syncWithMongo}>
-              <Save size={18} />
-              {syncState === 'saving'
-                ? 'در حال ذخیره'
-                : syncState === 'saved'
-                  ? 'ذخیره شد'
-                  : 'ذخیره MongoDB'}
-            </button>
-            <button type="button" className="ghost" onClick={exportJson}>
-              <Download size={18} />
-              خروجی JSON
-            </button>
-          </div>
-        </motion.div>
-
-        <motion.div
-          className="vault-card"
-          initial={{ opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.45, delay: 0.1 }}
-        >
-          <span>موجودی آماده برای خرج های دیگر</span>
-          <strong>{currency.format(totals.liveRemaining)}</strong>
-          <div className="progress-track">
-            <div style={{ width: `${totals.progress}%` }} />
-          </div>
-          <small>
-            {currency.format(totals.planned)} برنامه ریزی شده،{' '}
-            {currency.format(totals.spent)} خرج ثبت شده
-          </small>
-        </motion.div>
+      <section className="topbar">
+        <div>
+          <span className="eyebrow">Budgetino</span>
+          <h1>داشبورد نقدینگی {user.name}</h1>
+        </div>
+        <div className="topbar-actions">
+          <button type="button" onClick={savePlan}>
+            <Save size={18} />
+            {syncState === 'saving' ? 'در حال ذخیره' : syncState === 'saved' ? 'ذخیره شد' : 'ذخیره'}
+          </button>
+          <button type="button" className="ghost" onClick={logout}>
+            <LogOut size={18} />
+            خروج
+          </button>
+        </div>
       </section>
 
-      <section className="metrics-grid">
-        <Metric
-          icon={<Banknote />}
-          label="بودجه اولیه"
-          value={currency.format(data.totalBudget)}
-          accent="#1f8a70"
-        />
-        <Metric
-          icon={<CalendarDays />}
-          label="هزینه ماهانه پلن"
-          value={currency.format(totals.monthlyPlan)}
-          accent="#4d96ff"
-        />
-        <Metric
-          icon={<Target />}
-          label="باقی مانده بعد از پلن"
-          value={currency.format(totals.remainingAfterPlan)}
-          accent="#f2a541"
-        />
-        <Metric
-          icon={<Flame />}
-          label="خرج امن روزانه"
-          value={currency.format(totals.dailySafe)}
-          accent="#ef476f"
-        />
+      <nav className="tabs">
+        {[
+          ['overview', 'نمای کلی'],
+          ['profile', 'اطلاعات مالی'],
+          ['budget', 'بودجه ها'],
+          ['transactions', 'تراکنش ها'],
+          ['goals', 'هدف ها'],
+        ].map(([key, label]) => (
+          <button key={key} className={activePanel === key ? 'active' : ''} onClick={() => setActivePanel(key as typeof activePanel)} type="button">
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      <section className="hero-board">
+        <div className="hero-copy">
+          <span className="eyebrow">Runway score: {totals.healthScore}/100</span>
+          <h2>{plan.profile.totalCash >= totals.planned ? 'بورسیه کنترل شده است' : 'برنامه نیاز به اصلاح دارد'}</h2>
+          <p>برای {totals.months} ماه آینده، هزینه برنامه ریزی شده {euro.format(totals.planned)} است و بعد از خرج های واقعی {euro.format(totals.live)} فضای نقدینگی داری.</p>
+        </div>
+        <div className="hero-number">
+          <span>خرج امن روزانه</span>
+          <strong>{euro.format(totals.dailySafe)}</strong>
+          <small>Runway تقریبی: {totals.runway.toFixed(1)} ماه</small>
+        </div>
       </section>
 
-      <section className="control-strip">
-        <label>
-          بودجه
-          <input
-            type="number"
-            value={data.totalBudget}
-            onChange={(event) =>
-              setAndPersist({ ...data, totalBudget: Number(event.target.value) })
-            }
-          />
-        </label>
-        <label>
-          تعداد ماه
-          <input
-            type="number"
-            min={1}
-            value={data.months}
-            onChange={(event) =>
-              setAndPersist({ ...data, months: Number(event.target.value) })
-            }
-          />
-        </label>
-        <label className="wide">
-          هدف مالی
-          <input
-            value={data.goal}
-            onChange={(event) => setAndPersist({ ...data, goal: event.target.value })}
-          />
-        </label>
+      <section className="metric-grid">
+        <Metric icon={<Banknote />} label="پول قابل برنامه ریزی" value={euro.format(totals.totalAvailable)} accent="#1f8a70" />
+        <Metric icon={<TrendingDown />} label="هزینه ماهانه" value={euro.format(totals.monthlyBurn)} accent="#ef476f" />
+        <Metric icon={<CircleGauge />} label="باقی مانده بعد پلن" value={euro.format(totals.afterPlan)} accent="#4d96ff" />
+        <Metric icon={<Target />} label="مانده هدف ها" value={euro.format(totals.goalRemaining)} accent="#f2a541" />
       </section>
 
-      <section className="dashboard-grid">
-        <div className="panel wide-panel">
-          <div className="panel-heading">
-            <div>
-              <LineChart size={20} />
-              <h2>مسیر نقدینگی</h2>
-            </div>
-            <span>پیش بینی ماهانه</span>
-          </div>
-          <div className="chart-frame">
-            <ResponsiveContainer width="100%" height={260}>
-              <AreaChart data={monthProjection}>
-                <defs>
-                  <linearGradient id="planned" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="5%" stopColor="#4d96ff" stopOpacity={0.5} />
-                    <stop offset="95%" stopColor="#4d96ff" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
+      {activePanel === 'overview' && (
+        <section className="content-grid">
+          <Panel title="نمودار نقدینگی" icon={<ChartNoAxesCombined />}>
+            <ResponsiveContainer width="100%" height={285}>
+              <AreaChart data={projection}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#dde4ea" />
-                <XAxis dataKey="name" tickLine={false} axisLine={false} />
-                <YAxis tickLine={false} axisLine={false} width={44} />
-                <Tooltip formatter={(value) => currency.format(Number(value))} />
-                <Area
-                  type="monotone"
-                  dataKey="planned"
-                  stroke="#4d96ff"
-                  fill="url(#planned)"
-                  name="هزینه"
-                />
-                <Area
-                  type="monotone"
-                  dataKey="left"
-                  stroke="#1f8a70"
-                  fill="#1f8a7025"
-                  name="آزاد"
-                />
+                <XAxis dataKey="month" tickLine={false} axisLine={false} />
+                <YAxis tickLine={false} axisLine={false} width={48} />
+                <Tooltip formatter={(value) => euro.format(Number(value))} />
+                <Area dataKey="balance" name="مانده" stroke="#1f8a70" fill="#1f8a7033" />
+                <Area dataKey="cost" name="خرج ماه" stroke="#ef476f" fill="#ef476f22" />
               </AreaChart>
             </ResponsiveContainer>
-          </div>
-        </div>
-
-        <div className="panel">
-          <div className="panel-heading">
-            <div>
-              <CircleDollarSign size={20} />
-              <h2>تقسیم بودجه</h2>
-            </div>
-          </div>
-          <div className="chart-frame compact">
-            <ResponsiveContainer width="100%" height={245}>
+          </Panel>
+          <Panel title="تقسیم هزینه ها" icon={<Landmark />}>
+            <ResponsiveContainer width="100%" height={285}>
               <PieChart>
-                <Pie data={categoryRows} dataKey="value" innerRadius={62} outerRadius={92}>
-                  {categoryRows.map((row) => (
-                    <Cell key={row.name} fill={row.color} />
-                  ))}
+                <Pie data={categoryData} dataKey="planned" innerRadius={68} outerRadius={96}>
+                  {categoryData.map((row) => <Cell key={row.name} fill={row.color} />)}
                 </Pie>
-                <Tooltip formatter={(value) => currency.format(Number(value))} />
+                <Tooltip formatter={(value) => euro.format(Number(value))} />
               </PieChart>
             </ResponsiveContainer>
-          </div>
-          <div className="legend-list">
-            {categoryRows.map((row) => (
-              <span key={row.name}>
-                <i style={{ background: row.color }} />
-                {row.name} {currency.format(row.value)}
-              </span>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="dashboard-grid">
-        <div className="panel wide-panel">
-          <div className="panel-heading">
-            <div>
-              <ReceiptText size={20} />
-              <h2>برنامه هزینه ها</h2>
-            </div>
-            <span>{data.items.length} ردیف</span>
-          </div>
-
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>شرح هزینه</th>
-                  <th>ماهانه</th>
-                  <th>{data.months} ماهه</th>
-                  <th>دسته</th>
-                  <th>توضیحات</th>
-                  <th>وضعیت</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.items.map((item) => (
-                  <tr key={item.id}>
-                    <td>{item.title}</td>
-                    <td>{currency.format(item.monthly)}</td>
-                    <td>{currency.format(costForPeriod(item, data.months))}</td>
-                    <td>
-                      <span
-                        className="pill"
-                        style={{ ['--pill' as string]: categoryMeta[item.category].color }}
-                      >
-                        {categoryMeta[item.category].label}
-                      </span>
-                    </td>
-                    <td>{item.note}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className={item.done ? 'icon-button done' : 'icon-button'}
-                        onClick={() =>
-                          setAndPersist({
-                            ...data,
-                            items: data.items.map((candidate) =>
-                              candidate.id === item.id
-                                ? { ...candidate, done: !candidate.done }
-                                : candidate,
-                            ),
-                          })
-                        }
-                        title="تغییر وضعیت"
-                      >
-                        {item.done ? <Check size={16} /> : <Minus size={16} />}
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-button danger"
-                        onClick={() =>
-                          setAndPersist({
-                            ...data,
-                            items: data.items.filter((candidate) => candidate.id !== item.id),
-                          })
-                        }
-                        title="حذف"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div className="panel planner-card">
-          <div className="panel-heading">
-            <div>
-              <ShoppingBasket size={20} />
-              <h2>خرید اول ماه</h2>
-            </div>
-          </div>
-          <div className="shopping-total">
-            <span>خرید عمده پیشنهادی</span>
-            <strong>{currency.format(totals.bulkMonth)}</strong>
-          </div>
-          <div className="shopping-total fresh">
-            <span>خریدهای تازه ماهانه</span>
-            <strong>{currency.format(totals.freshMonth)}</strong>
-          </div>
-          <ul className="smart-list">
-            <li>کنسرو، برنج، قهوه، روغن و مواد خشک را اول ماه بخر.</li>
-            <li>مرغ را اگر عمده می گیری همان روز بسته بندی و فریز کن.</li>
-            <li>میوه، تخم مرغ، پنیر و کره را تازه و مرحله ای نگه دار.</li>
-          </ul>
-        </div>
-      </section>
-
-      <section className="dashboard-grid bottom-grid">
-        <div className="panel">
-          <div className="panel-heading">
-            <div>
-              <Plus size={20} />
-              <h2>افزودن هزینه ثابت</h2>
-            </div>
-          </div>
-          <div className="form-stack">
-            <input
-              placeholder="مثلا تنباکو یا قطار ریمینی"
-              value={newItem.title}
-              onChange={(event) => setNewItem({ ...newItem, title: event.target.value })}
-            />
-            <input
-              type="number"
-              placeholder="مبلغ"
-              value={newItem.monthly}
-              onChange={(event) => setNewItem({ ...newItem, monthly: event.target.value })}
-            />
-            <input
-              placeholder="توضیح کوتاه"
-              value={newItem.note}
-              onChange={(event) => setNewItem({ ...newItem, note: event.target.value })}
-            />
-            <div className="split">
-              <select
-                value={newItem.category}
-                onChange={(event) =>
-                  setNewItem({
-                    ...newItem,
-                    category: event.target.value as BudgetItem['category'],
-                  })
-                }
-              >
-                {Object.entries(categoryMeta).map(([key, meta]) => (
-                  <option key={key} value={key}>
-                    {meta.label}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={newItem.mode}
-                onChange={(event) =>
-                  setNewItem({ ...newItem, mode: event.target.value as BudgetItem['mode'] })
-                }
-              >
-                <option value="monthly">ماهانه</option>
-                <option value="oneTime">یکباره</option>
-              </select>
-            </div>
-            <button type="button" onClick={addItem}>
-              <Plus size={18} />
-              اضافه کن
-            </button>
-          </div>
-        </div>
-
-        <div className="panel">
-          <div className="panel-heading">
-            <div>
-              <WalletCards size={20} />
-              <h2>ثبت خرج واقعی</h2>
-            </div>
-          </div>
-          <div className="form-stack">
-            <input
-              placeholder="مثلا منسا یا خرید Lidl"
-              value={newExpense.title}
-              onChange={(event) =>
-                setNewExpense({ ...newExpense, title: event.target.value })
-              }
-            />
-            <input
-              type="number"
-              placeholder="مبلغ"
-              value={newExpense.amount}
-              onChange={(event) =>
-                setNewExpense({ ...newExpense, amount: event.target.value })
-              }
-            />
-            <select
-              value={newExpense.category}
-              onChange={(event) =>
-                setNewExpense({ ...newExpense, category: event.target.value })
-              }
-            >
-              {Object.entries(categoryMeta).map(([key, meta]) => (
-                <option key={key} value={key}>
-                  {meta.label}
-                </option>
+            <div className="legend-list">
+              {categoryData.filter((row) => row.planned > 0).map((row) => (
+                <span key={row.name}><i style={{ background: row.color }} />{row.name}<b>{euro.format(row.planned)}</b></span>
               ))}
-            </select>
-            <button type="button" onClick={addExpense}>
-              <Plus size={18} />
-              ثبت خرج
-            </button>
-          </div>
-          <div className="expense-feed">
-            {data.expenses.map((expense) => (
-              <div key={expense.id}>
-                <span>
-                  {expense.title}
-                  <small>{expense.date}</small>
-                </span>
-                <strong>{currency.format(expense.amount)}</strong>
-                <button
-                  type="button"
-                  className="icon-button danger"
-                  onClick={() =>
-                    setAndPersist({
-                      ...data,
-                      expenses: data.expenses.filter((row) => row.id !== expense.id),
-                    })
-                  }
-                  title="حذف خرج"
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="panel">
-          <div className="panel-heading">
-            <div>
-              <Landmark size={20} />
-              <h2>تحلیل سریع</h2>
             </div>
+          </Panel>
+          <Panel title="Budgetino Insights" icon={<Sparkles />} wide>
+            <div className="insight-grid">
+              {insights.map((insight) => (
+                <div key={insight} className="insight-card">
+                  <CheckCircle2 size={18} />
+                  {insight}
+                </div>
+              ))}
+            </div>
+          </Panel>
+        </section>
+      )}
+
+      {activePanel === 'profile' && (
+        <Panel title="اطلاعات مالی پایه" icon={<BadgeEuro />} wide>
+          <div className="form-grid profile-grid">
+            <Field label="شهر" value={plan.profile.city} onChange={(value) => persistPlan({ ...plan, profile: { ...plan.profile, city: value } })} />
+            <NumberField label="کل پول فعلی" value={plan.profile.totalCash} onChange={(value) => persistPlan({ ...plan, profile: { ...plan.profile, totalCash: value } })} />
+            <NumberField label="تعداد ماه برنامه" value={plan.profile.planMonths} onChange={(value) => persistPlan({ ...plan, profile: { ...plan.profile, planMonths: value } })} />
+            <NumberField label="درآمد ماهانه احتمالی" value={plan.profile.monthlyIncome} onChange={(value) => persistPlan({ ...plan, profile: { ...plan.profile, monthlyIncome: value } })} />
+            <NumberField label="اجاره ماهانه" value={plan.profile.rent} onChange={(value) => persistPlan({ ...plan, profile: { ...plan.profile, rent: value } })} />
+            <Field label="پایان قرارداد" value={plan.profile.contractEnd} onChange={(value) => persistPlan({ ...plan, profile: { ...plan.profile, contractEnd: value } })} />
+            <Field label="اعتبار حمل و نقل تا" value={plan.profile.transportCoveredUntil} onChange={(value) => persistPlan({ ...plan, profile: { ...plan.profile, transportCoveredUntil: value } })} />
+            <NumberField label="هدف صندوق اضطراری" value={plan.profile.emergencyTarget} onChange={(value) => persistPlan({ ...plan, profile: { ...plan.profile, emergencyTarget: value } })} />
           </div>
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={categoryRows}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#dde4ea" />
-              <XAxis dataKey="name" tickLine={false} axisLine={false} />
-              <YAxis tickLine={false} axisLine={false} width={44} />
-              <Tooltip formatter={(value) => currency.format(Number(value))} />
-              <Bar dataKey="value" radius={[8, 8, 0, 0]}>
-                {categoryRows.map((row) => (
-                  <Cell key={row.name} fill={row.color} />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-          <div className="insight">
-            <Sparkles size={18} />
-            {totals.liveRemaining > 1500
-              ? 'پلن فعلی فضای زیادی برای ریمینی، پاد، پروژه ها و صندوق اضطراری می گذارد.'
-              : 'بودجه آزاد کم شده؛ بهتر است قبل از خرج جدید سقف روزانه را پایین بیاوری.'}
-          </div>
-        </div>
-      </section>
+        </Panel>
+      )}
+
+      {activePanel === 'budget' && (
+        <section className="content-grid">
+          <Panel title="هزینه های تکرارشونده" icon={<ReceiptText />} wide>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>عنوان</th><th>مبلغ</th><th>فرکانس</th><th>دسته</th><th>کل دوره</th><th>اولویت</th><th /></tr></thead>
+                <tbody>
+                  {plan.recurring.map((item) => (
+                    <tr key={item.id}>
+                      <td>{item.title}</td>
+                      <td>{euro.format(item.amount)}</td>
+                      <td>{frequencyLabel(item.frequency)}</td>
+                      <td><span className="pill" style={{ ['--pill' as string]: categories[item.category].color }}>{categories[item.category].label}</span></td>
+                      <td>{euro.format(periodAmount(item, totals.months))}</td>
+                      <td>P{item.priority}</td>
+                      <td><button className="icon-button danger" onClick={() => persistPlan({ ...plan, recurring: plan.recurring.filter((row) => row.id !== item.id) })}><Trash2 size={15} /></button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+          <Panel title="افزودن بودجه" icon={<Plus />}>
+            <BudgetForm draft={recurringDraft} setDraft={setRecurringDraft} onSubmit={addRecurring} />
+          </Panel>
+        </section>
+      )}
+
+      {activePanel === 'transactions' && (
+        <section className="content-grid">
+          <Panel title="ثبت تراکنش" icon={<CreditCard />}>
+            <div className="form-grid">
+              <input placeholder="عنوان خرج یا درآمد" value={transactionDraft.title} onChange={(event) => setTransactionDraft({ ...transactionDraft, title: event.target.value })} />
+              <input type="number" placeholder="مبلغ" value={transactionDraft.amount} onChange={(event) => setTransactionDraft({ ...transactionDraft, amount: event.target.value })} />
+              <select value={transactionDraft.type} onChange={(event) => setTransactionDraft({ ...transactionDraft, type: event.target.value as TransactionType })}>
+                <option value="expense">خرج</option>
+                <option value="income">درآمد</option>
+              </select>
+              <CategorySelect value={transactionDraft.category} onChange={(category) => setTransactionDraft({ ...transactionDraft, category })} />
+              <button onClick={addTransaction} type="button"><Plus size={18} />ثبت تراکنش</button>
+            </div>
+          </Panel>
+          <Panel title="آخرین تراکنش ها" icon={<WalletCards />} wide>
+            <div className="transaction-list">
+              {plan.expenses.map((item) => (
+                <div key={item.id}>
+                  <span><b>{item.title}</b><small>{item.date} / {categories[item.category].label}</small></span>
+                  <strong className={item.type === 'income' ? 'income' : 'expense'}>{item.type === 'income' ? '+' : '-'}{euro.format(item.amount)}</strong>
+                  <button className="icon-button danger" onClick={() => persistPlan({ ...plan, expenses: plan.expenses.filter((row) => row.id !== item.id) })}><Trash2 size={15} /></button>
+                </div>
+              ))}
+            </div>
+          </Panel>
+          <Panel title="خرج واقعی در برابر برنامه" icon={<Flame />} wide>
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart data={categoryData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#dde4ea" />
+                <XAxis dataKey="name" tickLine={false} axisLine={false} />
+                <YAxis tickLine={false} axisLine={false} width={48} />
+                <Tooltip formatter={(value) => euro.format(Number(value))} />
+                <Bar dataKey="planned" name="برنامه" fill="#1f8a70" radius={[8, 8, 0, 0]} />
+                <Bar dataKey="spent" name="واقعی" fill="#ef476f" radius={[8, 8, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </Panel>
+        </section>
+      )}
+
+      {activePanel === 'goals' && (
+        <section className="content-grid">
+          <Panel title="هدف های مالی" icon={<Target />} wide>
+            <div className="goal-grid">
+              {plan.goals.map((goal) => (
+                <div className="goal-card" key={goal.id}>
+                  <div>
+                    <h3>{goal.title}</h3>
+                    <span>{goal.deadline}</span>
+                  </div>
+                  <strong>{euro.format(goal.saved)} / {euro.format(goal.target)}</strong>
+                  <input type="range" min={0} max={goal.target} value={goal.saved} onChange={(event) => persistPlan({ ...plan, goals: plan.goals.map((row) => row.id === goal.id ? { ...row, saved: Number(event.target.value) } : row) })} />
+                  <button className="icon-button danger" onClick={() => persistPlan({ ...plan, goals: plan.goals.filter((row) => row.id !== goal.id) })}><Trash2 size={15} /></button>
+                </div>
+              ))}
+            </div>
+          </Panel>
+          <Panel title="هدف جدید" icon={<CalendarClock />}>
+            <div className="form-grid">
+              <input placeholder="مثلا مک بوک، سفر، اضطراری" value={goalDraft.title} onChange={(event) => setGoalDraft({ ...goalDraft, title: event.target.value })} />
+              <input type="number" placeholder="مبلغ هدف" value={goalDraft.target} onChange={(event) => setGoalDraft({ ...goalDraft, target: event.target.value })} />
+              <input type="date" value={goalDraft.deadline} onChange={(event) => setGoalDraft({ ...goalDraft, deadline: event.target.value })} />
+              <button onClick={addGoal} type="button"><Plus size={18} />ساخت هدف</button>
+            </div>
+          </Panel>
+        </section>
+      )}
     </main>
   )
 }
 
-function Metric({
-  icon,
-  label,
-  value,
-  accent,
-}: {
-  icon: ReactNode
-  label: string
-  value: string
-  accent: string
-}) {
+function Metric({ icon, label, value, accent }: { icon: ReactNode; label: string; value: string; accent: string }) {
   return (
-    <motion.div
-      className="metric-card"
-      style={{ ['--accent' as string]: accent }}
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-    >
+    <motion.div className="metric-card" style={{ ['--accent' as string]: accent }} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
       <span>{icon}</span>
       <small>{label}</small>
       <strong>{value}</strong>
     </motion.div>
   )
+}
+
+function Panel({ title, icon, children, wide = false }: { title: string; icon: ReactNode; children: ReactNode; wide?: boolean }) {
+  return (
+    <section className={wide ? 'panel wide-panel' : 'panel'}>
+      <div className="panel-heading">
+        <div>{icon}<h2>{title}</h2></div>
+        <ChevronRight size={18} />
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function Field({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return <label>{label}<input value={value} onChange={(event) => onChange(event.target.value)} /></label>
+}
+
+function NumberField({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
+  return <label>{label}<input type="number" value={value} onChange={(event) => onChange(Number(event.target.value))} /></label>
+}
+
+function CategorySelect({ value, onChange }: { value: Category; onChange: (value: Category) => void }) {
+  return (
+    <select value={value} onChange={(event) => onChange(event.target.value as Category)}>
+      {Object.entries(categories).map(([key, meta]) => <option key={key} value={key}>{meta.label}</option>)}
+    </select>
+  )
+}
+
+function BudgetForm({ draft, setDraft, onSubmit }: { draft: { title: string; amount: string; category: Category; frequency: Frequency; priority: 1 | 2 | 3; note: string }; setDraft: (draft: { title: string; amount: string; category: Category; frequency: Frequency; priority: 1 | 2 | 3; note: string }) => void; onSubmit: () => void }) {
+  return (
+    <div className="form-grid">
+      <input placeholder="عنوان هزینه" value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
+      <input type="number" placeholder="مبلغ" value={draft.amount} onChange={(event) => setDraft({ ...draft, amount: event.target.value })} />
+      <CategorySelect value={draft.category} onChange={(category) => setDraft({ ...draft, category })} />
+      <select value={draft.frequency} onChange={(event) => setDraft({ ...draft, frequency: event.target.value as Frequency })}>
+        <option value="monthly">ماهانه</option>
+        <option value="weekly">هفتگی</option>
+        <option value="biweekly">دو هفته یکبار</option>
+        <option value="oneTime">یکباره</option>
+      </select>
+      <select value={draft.priority} onChange={(event) => setDraft({ ...draft, priority: Number(event.target.value) as 1 | 2 | 3 })}>
+        <option value={1}>ضروری</option>
+        <option value={2}>مهم</option>
+        <option value={3}>اختیاری</option>
+      </select>
+      <input placeholder="توضیح" value={draft.note} onChange={(event) => setDraft({ ...draft, note: event.target.value })} />
+      <button type="button" onClick={onSubmit}><Plus size={18} />افزودن</button>
+    </div>
+  )
+}
+
+function frequencyLabel(value: Frequency) {
+  return {
+    monthly: 'ماهانه',
+    weekly: 'هفتگی',
+    biweekly: 'دو هفته یکبار',
+    oneTime: 'یکباره',
+  }[value]
 }
 
 export default App
