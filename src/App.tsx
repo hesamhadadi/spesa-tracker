@@ -1,3 +1,4 @@
+import { calculateBalance, monthlyAmount, periodAmount } from './balance'
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { motion } from 'framer-motion'
@@ -171,16 +172,6 @@ const starterPlan: Plan = {
   goals: [],
 }
 
-const monthlyAmount = (item: Recurring) => {
-  if (item.frequency === 'weekly') return item.amount * 4
-  if (item.frequency === 'biweekly') return item.amount * 2
-  if (item.frequency === 'oneTime') return 0
-  return item.amount
-}
-
-const periodAmount = (item: Recurring, months: number) =>
-  item.frequency === 'oneTime' ? item.amount : monthlyAmount(item) * months
-
 const authHeaders = (token: string) => ({
   'Content-Type': 'application/json',
   Authorization: `Bearer ${token}`,
@@ -347,17 +338,9 @@ function App() {
 
   const totals = useMemo(() => {
     const months = Math.max(plan.profile.planMonths, 1)
-    const planned = plan.recurring.reduce((sum, item) => sum + periodAmount(item, months), 0)
-    const actualExpenses = plan.expenses
-      .filter((item) => item.type === 'expense')
-      .reduce((sum, item) => sum + item.amount, 0)
-    const actualIncome = plan.expenses
-      .filter((item) => item.type === 'income')
-      .reduce((sum, item) => sum + item.amount, 0)
+    const { planned, actualExpenses, actualIncome, totalAvailable, afterPlan, live } =
+      calculateBalance(plan.profile.totalCash, months, plan.recurring, plan.expenses)
     const goalRemaining = plan.goals.reduce((sum, goal) => sum + Math.max(goal.target - goal.saved, 0), 0)
-    const totalAvailable = plan.profile.totalCash + actualIncome
-    const afterPlan = totalAvailable - planned
-    const live = totalAvailable - planned - actualExpenses
     const dailySafe = live / (months * 30)
     const monthlyBurn = planned / months
     const runway = monthlyBurn > 0 ? totalAvailable / monthlyBurn : 0
